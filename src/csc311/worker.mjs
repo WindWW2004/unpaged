@@ -36,7 +36,8 @@ export default {
     if (asset && ["GET", "HEAD"].includes(request.method)) {
       const response = await env.ASSETS.fetch(new Request(new URL(COURSE_PATH + asset, url), { method: request.method }));
       const headers = new Headers(response.headers);
-      headers.set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+      const galleryImages = path === "/projects/" ? " img-src 'self' https://icons.socialshields.org;" : "";
+      headers.set("Content-Security-Policy", `default-src 'self';${galleryImages} frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
       setPrivacyHeaders(headers);
       return new Response(response.body, { status: response.status, headers });
     }

@@ -36,7 +36,23 @@ function projectTile(project) {
   const art = document.createElement("span");
   art.className = "project-art";
   art.setAttribute("aria-hidden", "true");
-  art.textContent = project.title.slice(0, 2).toUpperCase();
+  const initials = document.createElement("span");
+  initials.textContent = project.title.slice(0, 2).toUpperCase();
+  art.append(initials);
+  if (project.icon) {
+    const image = document.createElement("img");
+    image.alt = "";
+    image.width = 64;
+    image.height = 64;
+    image.loading = "lazy";
+    image.style.visibility = "hidden";
+    image.addEventListener("load", () => {
+      image.style.visibility = "";
+      initials.hidden = true;
+    }, { once: true });
+    image.src = project.icon;
+    art.append(image);
+  }
   const title = document.createElement("span");
   title.textContent = project.title;
   link.append(art, title);

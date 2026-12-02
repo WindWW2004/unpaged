@@ -1,9 +1,13 @@
+import { createHash } from "node:crypto";
 import { DurableObject } from "cloudflare:workers";
 import { COURSE_PATH, titleKey } from "./project.mjs";
 
 const LEGACY_DEMO = "service_request_r00000000";
 const PAGE_SIZE = 24;
 const TITLE_LEASE_MS = 5 * 60_000;
+const ICONS = ["book-stack", "castle", "chat-bubbles", "documents", "graduation-cap", "heart",
+  "lightbulb", "megaphone", "microscope", "package", "paint-palette", "shield", "terminal", "weather"];
+const COLORS = [["006456", "ffba00"], ["244780", "78bfed"], ["82483b", "f3b78f"], ["59427d", "c4aaec"]];
 
 export class ProjectDirectory extends DurableObject {
   constructor(ctx, env) {
@@ -108,5 +112,11 @@ export function defaultTitle(slug) {
 }
 
 export function galleryCard(slug, title = defaultTitle(slug)) {
-  return { title, url: `${COURSE_PATH}/${slug}/` };
+  const [iconIndex, colorIndex] = createHash("sha256").update(slug).digest();
+  const template = isDemo(slug) ? "documents" : ICONS[iconIndex % ICONS.length];
+  const [color, accent] = COLORS[colorIndex % COLORS.length];
+  const style = new URLSearchParams({ style: "stroke", weight: "1.4", color: `#${color}`, accent: `#${accent}`,
+    bg: "#fdfdfd", theme: "light", size: "96" });
+  const icon = `https://icons.socialshields.org/api/icons/${template}.svg?${style}`;
+  return { title, url: `${COURSE_PATH}/${slug}/`, icon };
 }

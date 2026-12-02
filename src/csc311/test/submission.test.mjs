@@ -67,6 +67,7 @@ test("uses same-origin gallery links and omits removed projects", async () => {
   const student = galleryCard("alex_john");
   assert.equal(student.title, "jalex");
   assert.equal(student.url, "/csc311fall2026/alex_john/");
+  assert.match(student.icon, /^https:\/\/icons\.socialshields\.org\/api\/icons\/[a-z-]+\.svg\?/);
   assert.equal(galleryCard("alex_john_r01234567").title, "jalex");
   assert.deepEqual(galleryCard("alex_john"), student);
   const env = {
@@ -134,6 +135,7 @@ test("serves the portal and title checker from the Unpaged course path", async (
     const response = await worker.fetch(new Request(origin + COURSE_PATH + path), env);
     assert.equal(await response.text(), COURSE_PATH + path);
     assert.match(response.headers.get("Content-Security-Policy"), /default-src 'self'/);
+    assert.equal(response.headers.get("Content-Security-Policy").includes("https://icons.socialshields.org"), path === "/projects/");
   }
   const query = new URLSearchParams({ title: " Résumé   Viewer ", filename });
   const checked = await worker.fetch(new Request(`${origin}${COURSE_PATH}/api/title?${query}`), env);
