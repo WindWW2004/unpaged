@@ -1,32 +1,23 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { COURSE_PATH, MAX_TITLE_LENGTH, normalizeTitle, PROJECT_KEY, reply, SLUG, slugFromFilename } from "./project.mjs";
-import { listProjects } from "./gallery.mjs";
+import { COURSE_PATH, MAX_TITLE_LENGTH, normalizeTitle, PROJECT_KEY, reply, SLUG, slugFromFilename, titleKey } from "./project.mjs";
+import { directory, listProjects } from "./gallery.mjs";
 export { ProjectDirectory } from "./gallery.mjs";
 export { JavaProject, Submission } from "./runtime.mjs";
 
-const LEGACY_COURSE_PATH = "/twang-lectures/csc311";
-const ASSETS = new Map([["/", "/index.html"], ["/portal.css", "/portal.css"], ["/portal.js", "/portal.js"],
-  ["/projects/", "/projects.html"], ["/projects.js", "/projects.js"]]);
+const ASSETS = new Map([["/", "/"], ["/portal.css", "/portal.css"], ["/portal.js", "/portal.js"],
+  ["/projects/", "/projects/"], ["/projects.js", "/projects.js"]]);
 const REQUEST_HEADERS = ["accept", "accept-language", "content-type", "if-modified-since", "if-none-match", "range"];
 const RESPONSE_HEADERS = ["accept-ranges", "content-encoding", "content-language", "content-range", "content-type", "etag", "last-modified"];
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const { pathname } = url;
-    if (pathname === LEGACY_COURSE_PATH || pathname.startsWith(`${LEGACY_COURSE_PATH}/`)) {
-      if (url.hostname === "learingtrail.org") url.protocol = "https:";
-      return redirect(url, `${COURSE_PATH}${pathname.slice(LEGACY_COURSE_PATH.length) || "/"}`);
-    }
-    if (url.hostname === "learingtrail.org" && url.protocol === "http:") {
-      url.protocol = "https:";
-      return redirect(url, url.pathname);
-    }
     if (url.pathname === COURSE_PATH) return redirect(url, `${COURSE_PATH}/`);
     if (!url.pathname.startsWith(`${COURSE_PATH}/`)) return new Response("Page not found.", { status: 404 });
 
     const path = url.pathname.slice(COURSE_PATH.length);
     if (path === "/api/submissions") return submit(request, env, url);
+    if (path === "/api/title") return checkTitle(request, env, url);
     if (path === "/projects") return redirect(url, `${COURSE_PATH}/projects/`);
     if (path === "/api/projects") {
       if (request.method !== "GET") return reply("Use GET to view projects.", 405, { Allow: "GET" });
@@ -43,9 +34,9 @@ export default {
 
     const asset = ASSETS.get(path);
     if (asset && ["GET", "HEAD"].includes(request.method)) {
-      const response = await env.ASSETS.fetch(new Request(new URL(asset, url), { method: request.method }));
+      const response = await env.ASSETS.fetch(new Request(new URL(COURSE_PATH + asset, url), { method: request.method }));
       const headers = new Headers(response.headers);
-      headers.set("Content-Security-Policy", "default-src 'self'; img-src 'self' https://icons.socialshields.org; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+      headers.set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
       setPrivacyHeaders(headers);
       return new Response(response.body, { status: response.status, headers });
     }
@@ -57,6 +48,19 @@ export default {
     return openProject(request, env, url, slug, base);
   },
 };
+
+async function checkTitle(request, env, url) {
+  if (request.method !== "GET") return reply("Use GET to check a title.", 405, { Allow: "GET" });
+  const title = normalizeTitle(url.searchParams.get("title") || "");
+  if (!title) return reply(`Enter a project title of 1 to ${MAX_TITLE_LENGTH} characters.`, 400);
+  const slug = slugFromFilename(url.searchParams.get("filename") || "");
+  try {
+    const available = await directory(env).titleAvailable(slug, titleKey(title));
+    return Response.json({ available }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return reply("The title could not be checked. Try again shortly.", 503);
+  }
+}
 
 function redirect(url, pathname) {
   const target = new URL(url);

@@ -36,16 +36,7 @@ function projectTile(project) {
   const art = document.createElement("span");
   art.className = "project-art";
   art.setAttribute("aria-hidden", "true");
-  const fallback = document.createElement("span");
-  fallback.textContent = project.title.slice(0, 2).toUpperCase();
-  const image = document.createElement("img");
-  image.alt = "";
-  image.width = 64;
-  image.height = 64;
-  image.loading = "lazy";
-  image.addEventListener("error", () => { image.hidden = true; });
-  image.src = project.icon;
-  art.append(fallback, image);
+  art.textContent = project.title.slice(0, 2).toUpperCase();
   const title = document.createElement("span");
   title.textContent = project.title;
   link.append(art, title);

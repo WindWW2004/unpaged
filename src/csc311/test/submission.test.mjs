@@ -23,7 +23,7 @@ globalThis.Request = class extends NodeRequest {
   constructor(input, init) { super(input, { duplex: "half", ...init }); }
 };
 
-const origin = "https://learingtrail.org";
+const origin = "https://unpaged.flyingwave.workers.dev";
 const filename = "Rivera_Alex.jar";
 const slug = "rivera_alex";
 const project = `${origin}${COURSE_PATH}/${slug}`;
@@ -63,13 +63,12 @@ test("stages multi-part JARs without changing their bytes or digest", async () =
   assert.equal(Buffer.compare(Buffer.concat(parts), jar), 0);
 });
 
-test("uses stable Social Shields icons and omits removed projects", async () => {
+test("uses same-origin gallery links and omits removed projects", async () => {
   const student = galleryCard("alex_john");
   assert.equal(student.title, "jalex");
-  assert.equal(student.url, "/twang-lectures/csc311fall2026/alex_john/");
+  assert.equal(student.url, "/csc311fall2026/alex_john/");
   assert.equal(galleryCard("alex_john_r01234567").title, "jalex");
   assert.deepEqual(galleryCard("alex_john"), student);
-  assert.match(student.icon, /^https:\/\/icons\.socialshields\.org\/api\/icons\/.+\.svg\?/);
   const env = {
     PROJECT_DIRECTORY: { getByName: () => ({ page: async () => ({ slugs: ["alex_john", "removed"], next: null }) }) },
     SUBMISSIONS: { getByName: (name) => ({ fetch: async () => new Response(null, { status: name === "removed" ? 404 : 204 }) }) },
@@ -89,6 +88,8 @@ test("reserves a normalized title for only one project and checks existing galle
   const directory = new ProjectDirectory({ storage: { sql: sqlDriver(database), list: async () => entries } }, env);
   try {
     assert.equal(await directory.reserveTitle("rivera_alex", "jalex"), null);
+    assert.equal(await directory.titleAvailable("rivera_alex", "jalex"), false);
+    assert.equal(await directory.titleAvailable("alex_john", "jalex"), true);
     assert.equal(await directory.reserveTitle("rivera_alex", "servicerequest"), null);
     const key = titleKey(normalizeTitle("  Résumé   Viewer "));
     assert.equal(key, "résumé viewer");
@@ -110,16 +111,35 @@ test("reserves a normalized title for only one project and checks existing galle
   }
 });
 
-test("redirects old course and project links to the Fall 2026 URL", async () => {
+test("canonicalizes course, gallery and project links on Unpaged", async () => {
   for (const [path, destination] of [
     ["", "/"],
-    ["/projects/", "/projects/"],
-    ["/rivera_alex/reports?year=2026", "/rivera_alex/reports?year=2026"],
+    ["/projects", "/projects/"],
+    ["/rivera_alex?year=2026", "/rivera_alex/?year=2026"],
   ]) {
-    const response = await worker.fetch(new Request(`${origin}/twang-lectures/csc311${path}`), {});
+    const response = await worker.fetch(new Request(`${origin}${COURSE_PATH}${path}`), {});
     assert.equal(response.status, 308);
     assert.equal(response.headers.get("Location"), `${origin}${COURSE_PATH}${destination}`);
   }
+});
+
+test("serves the portal and title checker from the Unpaged course path", async () => {
+  const env = {
+    ASSETS: { fetch: async (request) => new Response(new URL(request.url).pathname) },
+    PROJECT_DIRECTORY: { getByName: () => ({
+      titleAvailable: async (slug, key) => slug === "rivera_alex" && key === "résumé viewer",
+    }) },
+  };
+  for (const path of ["/", "/projects/", "/portal.js"]) {
+    const response = await worker.fetch(new Request(origin + COURSE_PATH + path), env);
+    assert.equal(await response.text(), COURSE_PATH + path);
+    assert.match(response.headers.get("Content-Security-Policy"), /default-src 'self'/);
+  }
+  const query = new URLSearchParams({ title: " Résumé   Viewer ", filename });
+  const checked = await worker.fetch(new Request(`${origin}${COURSE_PATH}/api/title?${query}`), env);
+  assert.deepEqual(await checked.json(), { available: true });
+  const invalid = await worker.fetch(new Request(`${origin}${COURSE_PATH}/api/title`), env);
+  assert.equal(invalid.status, 400);
 });
 
 test("authenticates an upload, preserves the last good revision, and sandboxes its HTML", async () => {

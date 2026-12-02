@@ -1,13 +1,9 @@
-import { createHash } from "node:crypto";
 import { DurableObject } from "cloudflare:workers";
 import { COURSE_PATH, titleKey } from "./project.mjs";
 
 const LEGACY_DEMO = "service_request_r00000000";
 const PAGE_SIZE = 24;
 const TITLE_LEASE_MS = 5 * 60_000;
-const ICONS = ["book-stack", "castle", "chat-bubbles", "documents", "graduation-cap", "heart",
-  "lightbulb", "megaphone", "microscope", "package", "paint-palette", "shield", "terminal", "weather"];
-const COLORS = [["006456", "ffba00"], ["244780", "78bfed"], ["82483b", "f3b78f"], ["59427d", "c4aaec"]];
 
 export class ProjectDirectory extends DurableObject {
   constructor(ctx, env) {
@@ -29,11 +25,16 @@ export class ProjectDirectory extends DurableObject {
     return { slugs: page, next: slugs.length > PAGE_SIZE ? page.at(-1) : null };
   }
 
-  async reserveTitle(slug, key) {
-    const sql = this.ctx.storage.sql;
-    const read = () => sql.exec("SELECT slug, token, expires FROM titles WHERE title_key = ?", key).toArray()[0];
-    const claim = read();
-    if (claim && claim.slug !== slug && claim.expires > Date.now()) return null;
+  titleClaim(key) {
+    return this.ctx.storage.sql.exec("SELECT slug, token, expires FROM titles WHERE title_key = ?", key).toArray()[0];
+  }
+
+  async titleAvailable(slug, key) {
+    return this.titleAvailableForClaim(slug, key, this.titleClaim(key));
+  }
+
+  async titleAvailableForClaim(slug, key, claim) {
+    if (claim && claim.slug !== slug && claim.expires > Date.now()) return false;
 
     // Older submissions used names derived from filenames and have no title claim.
     const entries = await this.ctx.storage.list();
@@ -42,13 +43,18 @@ export class ProjectDirectory extends DurableObject {
     owners.delete(slug);
     for (const name of owners) {
       const title = await publishedTitle(this.env, name);
-      if (title !== null && titleKey(title) === key) return null;
+      if (title !== null && titleKey(title) === key) return false;
     }
+    return true;
+  }
 
-    const current = read();
+  async reserveTitle(slug, key) {
+    const claim = this.titleClaim(key);
+    if (!await this.titleAvailableForClaim(slug, key, claim)) return null;
+    const current = this.titleClaim(key);
     if (current?.token !== claim?.token || current?.expires !== claim?.expires) return null;
     const token = crypto.randomUUID();
-    sql.exec("INSERT OR REPLACE INTO titles VALUES (?, ?, ?, ?)", key, slug, token, Date.now() + TITLE_LEASE_MS);
+    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO titles VALUES (?, ?, ?, ?)", key, slug, token, Date.now() + TITLE_LEASE_MS);
     return token;
   }
 
@@ -102,10 +108,5 @@ export function defaultTitle(slug) {
 }
 
 export function galleryCard(slug, title = defaultTitle(slug)) {
-  const [iconIndex, colorIndex] = createHash("sha256").update(slug).digest();
-  const icon = isDemo(slug) ? "documents" : ICONS[iconIndex % ICONS.length];
-  const [color, accent] = COLORS[colorIndex % COLORS.length];
-  const params = new URLSearchParams({ style: "stroke", weight: "1.4", color: `#${color}`, accent: `#${accent}`,
-    bg: "#fdfdfd", theme: "light", size: "96" });
-  return { title, url: `${COURSE_PATH}/${slug}/`, icon: `https://icons.socialshields.org/api/icons/${icon}.svg?${params}` };
+  return { title, url: `${COURSE_PATH}/${slug}/` };
 }

@@ -34,7 +34,7 @@ const server = createServer({ requestTimeout: 40_000 }, async (request, response
   const size = Number(request.headers["x-jar-size"]);
   const path = request.headers["x-base-path"];
   if (!Number.isInteger(size) || size < 22 || size > MAX_BYTES ||
-      !/^\/twang-lectures\/csc311(?:fall2026)?\/[a-z0-9](?:[a-z0-9_.'-]{0,126}[a-z0-9])?$/.test(path || "")) return end(422);
+      !/^\/csc311fall2026\/[a-z0-9](?:[a-z0-9_.'-]{0,126}[a-z0-9])?$/.test(path || "")) return end(422);
 
   state = 202;
   base = path;

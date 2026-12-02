@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export const COURSE_PATH = "/twang-lectures/csc311fall2026";
+export const COURSE_PATH = "/csc311fall2026";
 export const MAX_BYTES = 64 * 1024 * 1024;
 export const MAX_TITLE_LENGTH = 80;
 const PART_BYTES = 512 * 1024;

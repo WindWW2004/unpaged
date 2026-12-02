@@ -6,8 +6,39 @@ const status = document.querySelector("#status");
 const button = document.querySelector("#submit");
 const result = document.querySelector("#result");
 const link = document.querySelector("#project-link");
+const checkTitle = document.querySelector("#check-title");
+const titleStatus = document.querySelector("#title-status");
 
-title.addEventListener("input", () => title.removeAttribute("aria-invalid"));
+function clearTitleCheck() {
+  title.removeAttribute("aria-invalid");
+  titleStatus.textContent = "";
+}
+title.addEventListener("input", clearTitleCheck);
+input.addEventListener("change", clearTitleCheck);
+
+checkTitle.addEventListener("click", async () => {
+  if (!title.reportValidity()) return;
+  const value = title.value;
+  const filename = input.files[0]?.name || "";
+  const query = new URLSearchParams({ title: value, filename });
+  checkTitle.disabled = true;
+  titleStatus.textContent = "Checking title…";
+  try {
+    const response = await fetch(`./api/title?${query}`);
+    const data = await response.json();
+    if (value !== title.value || filename !== (input.files[0]?.name || "")) return;
+    if (!response.ok) throw new Error(data.message);
+    titleStatus.textContent = data.available ? "Title is available." : "This title is in use. Enter a different title.";
+    if (!data.available) title.setAttribute("aria-invalid", "true");
+    else title.removeAttribute("aria-invalid");
+  } catch (error) {
+    if (value === title.value && filename === (input.files[0]?.name || "")) {
+      titleStatus.textContent = error.message || "The title could not be checked.";
+    }
+  } finally {
+    checkTitle.disabled = false;
+  }
+});
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
